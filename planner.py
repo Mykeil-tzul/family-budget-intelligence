@@ -94,7 +94,7 @@ def import_transactions(text):
 def route(question):
     """Interpret a bounded set of conversational requests locally."""
     prompt = question.lower()
-    amount = re.search(r"\$(\d+(?:\.\d{1,2})?)\b", prompt)
+    amount = re.search(r"(?<![-\w])\$(\d{1,9}(?:\.\d{1,2})?)(?![\d.,])", prompt)
     category = next((name for name in CATEGORIES if name.lower() in prompt), None)
     if "coffee" in prompt:
         category = "Dining"
@@ -107,3 +107,13 @@ def route(question):
     if any(word in prompt for word in ("budget", "month", "spending", "left")):
         return "summary", "", 0
     return "help", "", 0
+
+
+def purchase_outlook(plan, transactions, month, category, amount, *, opening, events, start, end, day):
+    remaining, monthly_room, prior_room = purchase_check(plan, transactions, month, category, amount)
+    cash_low = None
+    if start <= day <= end:
+        _, cash_low, _ = cash_projection(
+            opening, [*events, {"date": day, "amount": -amount}], start, end,
+        )
+    return remaining, monthly_room, prior_room, cash_low

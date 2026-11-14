@@ -5,9 +5,10 @@ import io
 
 import streamlit as st
 
+from households import PRESETS, sample_records
 from planner import (
     ACCOUNTS, CATEGORIES, cash_projection, cents, dollars, goal_monthly, growth,
-    import_transactions, month_summary, purchase_check, route,
+    import_transactions, month_summary, purchase_outlook, route,
 )
 
 st.set_page_config(page_title="FamilyOS", page_icon="🏠", layout="wide")
@@ -31,36 +32,62 @@ st.html("""
 </header>
 """)
 today = date.today()
-if "transactions" not in st.session_state:
-    st.session_state.transactions = [
-        dict(date=today.isoformat(), description="Sample groceries", category="Groceries", amount=8600),
-        dict(date=today.isoformat(), description="Sample coffee", category="Dining", amount=1250),
-    ]
-if "events" not in st.session_state:
-    st.session_state.events = []
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+state = st.session_state
+
+
+def load_household():
+    preset = state["household_picker"]
+    values = PRESETS[preset]
+    for key in ("adults", "children", "dependents", "income", "bills", "savings", "cushion", "opening"):
+        state[key] = values[key]
+    for category, limit in zip(CATEGORIES, values["limits"]):
+        state[f"limit-{category}"] = limit
+    state["budget_date"] = today
+    state["calendar_start"] = today
+    state["calendar_horizon"] = 30
+    state.transactions, state.events = sample_records(preset, today)
+    state.messages = []
+    state.pop("draft", None)
+    state["active_household"] = preset
+
+
+if "active_household" not in state:
+    state["household_picker"] = next(iter(PRESETS))
+    load_household()
 
 with st.sidebar:
     st.header("Household plan")
-    st.caption("Public demo · Use sample figures here. Run locally for real household data. Download the ledger to keep a copy.")
-    adults = st.number_input("Adults", min_value=0, value=2)
-    children = st.number_input("Children", min_value=0, value=2)
-    dependents = st.number_input("Other dependents", min_value=0, value=0)
-    chosen = st.date_input("Budget month", value=today)
+    st.info("Fictional household demo. Use a local copy for personal records.")
+    st.selectbox("Try a household", list(PRESETS), key="household_picker")
+    st.button("Load sample household", on_click=load_household,
+              help="Replaces this session’s budget, ledger, cash events, and chat.")
+    adults = st.number_input("Adults", min_value=0, key="adults")
+    children = st.number_input("Children", min_value=0, key="children")
+    dependents = st.number_input("Other dependents", min_value=0, key="dependents")
+    chosen = st.date_input("Budget date", key="budget_date")
     month = chosen.strftime("%Y-%m")
-    income = st.number_input("Monthly take-home pay", min_value=0, value=6000)
-    bills = st.number_input("Monthly bills and debt payments", min_value=0, value=3600)
-    savings = st.number_input("Planned monthly savings and investing", min_value=0, value=800)
-    cushion = st.number_input("Minimum cash cushion", min_value=0, value=500)
+    income = st.number_input("Monthly take-home pay", min_value=0, max_value=100000000, key="income")
+    bills = st.number_input("Monthly bills and debt payments", min_value=0, max_value=100000000, key="bills")
+    savings = st.number_input("Planned monthly savings and investing", min_value=0, max_value=100000000, key="savings")
+    cushion = st.number_input("Minimum cash cushion", min_value=0, max_value=100000000, key="cushion")
     with st.expander("Monthly category limits"):
-        limits = {name: cents(st.number_input(name, min_value=0, value=default))
-                  for name, default in zip(CATEGORIES, [650, 180, 100, 220, 150])}
+        limits = {name: cents(st.number_input(name, min_value=0, max_value=100000000, key=f"limit-{name}"))
+                  for name in CATEGORIES}
 
 plan = dict(income=cents(income), bills=cents(bills), savings=cents(savings), limits=limits)
 transactions = st.session_state.transactions
 summary = month_summary(plan, transactions, month)
-st.write(f"**{chosen:%B %Y}** · {adults + children + dependents} household members")
+st.write(f"**{state.active_household}** · {chosen:%B %Y} · {adults + children + dependents} household members")
+
+
+def check_purchase(category, amount):
+    start = state.calendar_start
+    end = start + timedelta(days=state.calendar_horizon - 1)
+    return purchase_outlook(
+        plan, transactions, month, category, amount, opening=cents(state.opening),
+        events=state.events, start=start.isoformat(), end=end.isoformat(), day=chosen.isoformat(),
+    )
+
 for card, (label, value) in zip(st.columns(4), [
     ("Take-home pay", plan["income"]), ("Logged flexible spending", summary["actual"]),
     ("Forecast spending + savings", summary["forecast"]), ("Projected room", summary["surplus"]),
@@ -80,20 +107,21 @@ with budget:
     purchase = purchase_col.number_input("Proposed purchase ($)", min_value=0.0, max_value=1000000.0,
                                          value=18.0, step=1.0, format="%.2f")
     purchase_category = category_col.selectbox("Spending category", CATEGORIES, index=1)
-    remaining, after_room, before_room = purchase_check(
-        plan, transactions, month, purchase_category, cents(purchase),
-    )
-    left, right = st.columns(2)
+    remaining, after_room, before_room, cash_low = check_purchase(purchase_category, cents(purchase))
+    left, right, timing = st.columns(3)
     left.metric(f"{purchase_category} left after purchase", dollars(remaining))
     right.metric("Monthly room after purchase", dollars(after_room),
                  delta=dollars(after_room - before_room))
+    timing.metric("Lowest cash after purchase", dollars(cash_low) if cash_low is not None else "Outside calendar")
     if after_room < 0:
         st.error("The monthly plan would be short after this purchase.")
     elif remaining < 0:
         st.warning(f"This purchase puts {purchase_category.lower()} over its limit.")
+    elif cash_low is not None and cash_low < cents(cushion):
+        st.warning(f"The month balances, but checking falls {dollars(cents(cushion) - cash_low)} below your cushion.")
     else:
-        st.success("This fits the category limit and monthly plan.")
-    st.caption("Check the cash calendar for bills due before payday.")
+        st.success("This fits your category limit and monthly plan.")
+    st.caption("Cash timing assumes you pay from checking on the budget date and uses the bills and paychecks in your calendar.")
 
     st.subheader("Category spending")
     category_chart = {
@@ -139,7 +167,8 @@ with budget:
                 for row in incoming:
                     if row not in transactions:
                         transactions.append(row)
-                st.success("Import complete. Exact matching rows were skipped.")
+                st.toast("Import complete. Exact matches were skipped.")
+                st.rerun()
     st.dataframe([row | {"amount": dollars(row["amount"])} for row in transactions
                   if row["date"][:7] == month], hide_index=True)
     if transactions:
@@ -155,15 +184,16 @@ with budget:
 with cash:
     st.subheader("Cash before payday")
     st.caption("Enter your current checking balance and future cash events. The monthly plan and the dated calendar are separate views.")
-    opening = st.number_input("Starting checking balance", value=1800)
-    start = st.date_input("Calendar start", value=today)
-    horizon = st.slider("Days to review", 7, 90, 30)
+    opening = st.number_input("Starting checking balance", min_value=-100000000, max_value=100000000, key="opening")
+    start = st.date_input("Calendar start", key="calendar_start")
+    horizon = st.slider("Days to review", 7, 90, key="calendar_horizon")
     with st.form("cash_event"):
         label = st.text_input("Bill or paycheck")
         event_date = st.date_input("Due date", value=today)
         value = st.number_input("Cash change", value=0, help="Positive for income and negative for a bill.")
         if st.form_submit_button("Add cash event") and label.strip() and value:
             st.session_state.events.append(dict(label=label.strip(), date=event_date.isoformat(), amount=cents(value)))
+            st.rerun()
     end = start + timedelta(days=horizon - 1)
     ending, lowest, path = cash_projection(cents(opening), st.session_state.events, start.isoformat(), end.isoformat())
     st.write(f"Ending cash **{dollars(ending)}** · Lowest projected cash **{dollars(lowest)}**")
@@ -194,12 +224,21 @@ with goals:
         {"Plan": "Current monthly allocations", "Projected room": dollars(plan_room)},
         {"Plan": "What-if scenario", "Projected room": dollars(scenario_room)},
     ], hide_index=True)
+    st.bar_chart(
+        {"Plan": ["Current", "What-if"], "Monthly room": [plan_room / 100, scenario_room / 100]},
+        x="Plan", y="Monthly room", color="#087F71",
+    )
     if scenario_room < 0:
         st.warning("This scenario allocates more than the projected take-home pay.")
     st.subheader("Set aside money for a future expense")
-    target = st.number_input("Goal amount", min_value=0, value=6000)
+    goal_type = st.selectbox("Goal example", ["College", "Emergency fund", "Clothes", "Home", "Custom"])
+    default_target, default_months = {
+        "College": (12000, 60), "Emergency fund": (6000, 18),
+        "Clothes": (900, 12), "Home": (25000, 60), "Custom": (6000, 24),
+    }[goal_type]
+    target = st.number_input("Goal amount", min_value=0, value=default_target, key=f"target-{goal_type}")
     saved = st.number_input("Already saved", min_value=0, value=600)
-    months = st.slider("Months until the goal", 1, 240, 24)
+    months = st.slider("Months until the goal", 1, 240, default_months, key=f"months-{goal_type}")
     goal_payment = goal_monthly(cents(target), cents(saved), months)
     st.write(f"Monthly amount needed **{dollars(goal_payment)}**")
     st.write(f"If added to this month’s plan, projected room becomes **{dollars(summary['surplus'] - goal_payment)}**.")
@@ -239,13 +278,17 @@ with assistant:
         st.session_state.pop("draft", None)
         action, category, amount = route(question)
         if action in ("draft", "purchase"):
-            remaining, surplus, _ = purchase_check(plan, transactions, month, category, amount)
+            remaining, surplus, _, low = check_purchase(category, amount)
             message = (f"For {chosen:%B %Y}, a {dollars(amount)} {category.lower()} purchase leaves "
                        f"{dollars(remaining)} in that category and {dollars(surplus)} in projected monthly room.")
             if remaining < 0:
                 message += " The category is over its limit."
             if surplus < 0:
                 message += " The projected month is short. Check the cash calendar for bill timing."
+            if low is not None and low < cents(cushion):
+                message += f" Checking would fall to {dollars(low)}, below your {dollars(cents(cushion))} cushion."
+            elif low is None:
+                message += " This date is outside your cash calendar."
             if action == "draft":
                 st.session_state.draft = dict(date=chosen.isoformat(), description=question,
                                               category=category, amount=amount)

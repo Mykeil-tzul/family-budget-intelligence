@@ -22,3 +22,16 @@ class PlanningTests(unittest.TestCase):
         rows = import_transactions("date,description,amount,category\n2026-11-14,Refund,-12.35,Dining")
         self.assertEqual(rows[0]["amount"], -1235)
         self.assertEqual(route("Log $18 for coffee"), ("draft", "Dining", 1800))
+
+    def test_purchase_can_fit_month_and_miss_cash_cushion(self):
+        from planner import purchase_outlook
+
+        plan = dict(income=600000, bills=360000, savings=80000,
+                    limits=dict(zip(CATEGORIES, (65000, 18000, 10000, 22000, 15000))))
+        events = [{"date": "2026-11-16", "amount": -75000}]
+        result = purchase_outlook(
+            plan, [], "2026-11", "Dining", 4000, opening=128000, events=events,
+            start="2026-11-14", end="2026-11-30", day="2026-11-14",
+        )
+        self.assertEqual(result, (14000, 30000, 30000, 49000))
+        self.assertEqual(len(events), 1)
