@@ -11,8 +11,25 @@ from planner import (
 )
 
 st.set_page_config(page_title="FamilyOS", page_icon="🏠", layout="wide")
-st.title("FamilyOS")
-st.caption("A household budget you can talk to")
+st.html("""
+<style>
+.family-hero {
+  background: linear-gradient(110deg, #133c31 4%, #175848 65%, #3f7561);
+  padding: 1.6rem 2rem; border-radius: 1.25rem; margin-bottom: .5rem;
+}
+.family-hero h1 { color: #fff9e5; padding: 0; margin-bottom: .3rem; }
+.family-hero p { color: #d7efe1; margin: 0; }
+[data-testid="stMetric"] {
+  padding: .85rem 1rem; border: 1px solid #d3e5d9; border-radius: 1rem;
+  background: #f0f7ef;
+}
+[data-testid="stMetricValue"] { font-size: clamp(1.1rem, 2.2vw, 2rem); }
+</style>
+<header class="family-hero">
+  <h1>🏡 FamilyOS</h1>
+  <p>See what fits your budget today and what you can set aside for tomorrow.</p>
+</header>
+""")
 today = date.today()
 if "transactions" not in st.session_state:
     st.session_state.transactions = [
@@ -54,8 +71,38 @@ if summary["surplus"] < 0:
 else:
     st.caption("Projected room is what remains after bills, savings, and the larger of planned or logged spending in each category.")
 
-budget, cash, goals, assistant = st.tabs(["Budget & spending", "Cash calendar", "Goals & accounts", "Planner chat"])
+budget, cash, goals, assistant = st.tabs(
+    ["💳 Budget & spending", "📅 Cash calendar", "🌱 Goals & accounts", "💬 Planner chat"]
+)
 with budget:
+    st.subheader("☕ Can we afford it?")
+    purchase_col, category_col = st.columns(2)
+    purchase = purchase_col.number_input("Proposed purchase ($)", min_value=0.0, max_value=1000000.0,
+                                         value=18.0, step=1.0, format="%.2f")
+    purchase_category = category_col.selectbox("Spending category", CATEGORIES, index=1)
+    remaining, after_room, before_room = purchase_check(
+        plan, transactions, month, purchase_category, cents(purchase),
+    )
+    left, right = st.columns(2)
+    left.metric(f"{purchase_category} left after purchase", dollars(remaining))
+    right.metric("Monthly room after purchase", dollars(after_room),
+                 delta=dollars(after_room - before_room))
+    if after_room < 0:
+        st.error("The monthly plan would be short after this purchase.")
+    elif remaining < 0:
+        st.warning(f"This purchase puts {purchase_category.lower()} over its limit.")
+    else:
+        st.success("This fits the category limit and monthly plan.")
+    st.caption("Check the cash calendar for bills due before payday.")
+
+    st.subheader("Category spending")
+    category_chart = {
+        "Category": list(CATEGORIES),
+        "Logged": [summary["spent"][name] / 100 for name in CATEGORIES],
+        "Limit": [limits[name] / 100 for name in CATEGORIES],
+    }
+    st.bar_chart(category_chart, x="Category", y=["Logged", "Limit"], stack=False,
+                 color=["#087F71", "#D6A955"], y_label="Dollars")
     st.dataframe([{"Category": name, "Limit": dollars(limits[name]),
                    "Spent": dollars(summary["spent"][name]), "Remaining": dollars(summary["remaining"][name])}
                   for name in CATEGORIES], hide_index=True)
@@ -123,6 +170,12 @@ with cash:
     if lowest < cents(cushion):
         st.warning(f"The calendar falls {dollars(cents(cushion) - lowest)} below your cash cushion.")
     if path:
+        dates = [start.isoformat(), *[row["Date"] for row in path], end.isoformat()]
+        st.line_chart({
+            "Date": dates,
+            "Projected cash": [opening, *[row["Projected cash"] for row in path], ending / 100],
+            "Cash cushion": [cushion] * len(dates),
+        }, x="Date", y=["Projected cash", "Cash cushion"], color=["#087F71", "#D6A955"])
         st.dataframe(path, hide_index=True)
         st.dataframe([event | {"amount": dollars(event["amount"])} for event in st.session_state.events], hide_index=True)
     if st.session_state.events and st.button("Clear cash calendar"):
@@ -173,7 +226,15 @@ with assistant:
     st.caption("Local planner tools · Try “Can I spend $18 on coffee?”, “Log $18 for coffee”, or “What if childcare goes up $200?”")
     for role, message in st.session_state.messages:
         st.chat_message(role).write(message)
-    question = st.chat_input("Ask FamilyOS")
+    prompt_columns = st.columns(3)
+    examples = [
+        ("☕ Check coffee", "Can I spend $18 on coffee?"),
+        ("🧾 Draft an expense", "Log $18 for coffee"),
+        ("🧸 Try higher childcare", "What if childcare goes up $200?"),
+    ]
+    question = next((prompt for column, (label, prompt) in zip(prompt_columns, examples)
+                     if column.button(label)), None)
+    question = st.chat_input("Ask FamilyOS") or question
     if question:
         st.session_state.pop("draft", None)
         action, category, amount = route(question)

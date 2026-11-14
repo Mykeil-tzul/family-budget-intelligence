@@ -1,12 +1,12 @@
 # FamilyOS
 
-[**Open the FamilyOS demo**](https://family-budget-intelligence-m.streamlit.app/)
+[**Open the FamilyOS demo**](https://familos-bymt.streamlit.app/)
 
 I built FamilyOS around a practical question: can my household spend money today and still cover the bills and goals we planned for? It grew out of my Family Budget Intelligence dashboard. The new version lets you build a monthly plan, record purchases, and check how a change would affect your budget.
 
 ## Try the demo
 
-Start with the fictional household. Open **Planner chat** and type `Can I spend $18 on coffee?`. FamilyOS shows the remaining dining budget and projected room after bills and planned savings. Try `Log $18 for coffee` to draft an expense, then confirm it and check **Budget & spending**.
+Start with the fictional household. In **Can we afford it?**, change the amount or category to see the remaining category budget and monthly room update together. The chart compares logged spending with each category limit. Open **Planner chat** and type `Can I spend $18 on coffee?`. FamilyOS shows the remaining dining budget and projected room after bills and planned savings. Try `Log $18 for coffee` to draft an expense, then confirm it and check **Budget & spending**.
 
 In **Cash calendar**, add a bill before the next paycheck to see how low the checking balance could get. In **Goals & accounts**, compare a childcare increase with extra savings, or see how different return assumptions change a 401(k), Roth IRA, or 529 projection.
 

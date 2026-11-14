@@ -36,7 +36,8 @@ venv.bak/
 .DS_Store
 
 # Streamlit
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
 .streamlit_cache/
 
 # Data
