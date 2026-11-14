@@ -1,5 +1,1 @@
-streamlit
-pandas
-numpy
-plotly
-python-dateutil
+streamlit==1.57.0
