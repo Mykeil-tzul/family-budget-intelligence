@@ -42,3 +42,11 @@ python -m unittest discover -s tests -v
 ```
 
 The tests cover purchase math, a cash shortage before payday, goal and growth calculations, refunds, and local intent matching. GitHub Actions runs the same tests. The prior dashboard is available in the repository history.
+
+## Use FamilyOS as your own workspace
+
+Run FamilyOS on your computer for personal figures. Select **Start my own plan** to clear the examples. Enter monthly take-home pay, bills, planned savings and category limits. Add transactions as they happen or import a CSV. Choose **Daily**, **Weekly**, or **Monthly** to review the selected date’s spending. Weeks begin Monday. Refunds reduce net spending and transfers stay out of the breakdown.
+
+For example, log coffee and groceries after payday, then use the weekly view to see where the money went. Use the cash calendar to see whether a bill falls before your next paycheck. In **Goals & accounts**, compare savings contributions or changes to income and bills.
+
+Select **Save workspace JSON** to keep your household setup, category limits, transactions and cash calendar. Select the file in **Save or restore a workspace** to resume later. Investment what-if inputs and chat are session-only. A backup is a plain file containing your figures, so keep it somewhere private. The public app still processes inputs on its hosted server. Use fictional figures there.

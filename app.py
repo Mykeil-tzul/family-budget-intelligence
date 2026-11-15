@@ -6,6 +6,7 @@ import io
 import streamlit as st
 
 from households import PRESETS, sample_records
+from workspace import AMOUNTS, COUNTS, decode_workspace, encode_workspace, period_bounds, spending_breakdown
 from planner import (
     ACCOUNTS, CATEGORIES, cash_projection, cents, dollars, goal_monthly, growth,
     import_transactions, month_summary, purchase_outlook, route,
@@ -51,19 +52,54 @@ def load_household():
     state["active_household"] = preset
 
 
+def start_blank():
+    for key in AMOUNTS:
+        state[key] = 0
+    state.update(adults=1, children=0, dependents=0, budget_date=today, calendar_start=today,
+                 calendar_horizon=30, transactions=[], events=[], messages=[], active_household="My workspace")
+    state.pop("draft", None)
+
+
+def restore_workspace():
+    uploaded = state.get("backup_file")
+    try:
+        if uploaded is None or uploaded.size > 5_000_000:
+            raise ValueError("Choose a FamilyOS JSON backup under 5 MB.")
+        settings, transactions, events = decode_workspace(uploaded.getvalue().decode("utf-8-sig"))
+    except ValueError as error:
+        state["backup_error"] = str(error)
+        return
+    state.update(settings)
+    state.update(transactions=transactions, events=events, messages=[], active_household="My workspace")
+    state.pop("draft", None)
+    state.pop("backup_error", None)
+
+
 if "active_household" not in state:
     state["household_picker"] = next(iter(PRESETS))
     load_household()
 
 with st.sidebar:
     st.header("Household plan")
-    st.info("Fictional household demo. Use a local copy for personal records.")
+    st.info("Use a sample online. For personal financial records, run FamilyOS on your own computer.")
+    st.button("Start my own plan", on_click=start_blank, help="Replaces the current plan and all session records.")
+    with st.expander("Save or restore a workspace"):
+        settings = {key: state[key] for key in (*AMOUNTS, *COUNTS, "calendar_horizon")}
+        settings.update(budget_date=state.budget_date.isoformat(), calendar_start=state.calendar_start.isoformat())
+        st.download_button("Save workspace JSON", encode_workspace(settings, state.transactions, state.events),
+                           "familyos-workspace.json", "application/json")
+        st.file_uploader("Workspace backup", type="json", key="backup_file")
+        st.button("Restore workspace", on_click=restore_workspace,
+                  help="Replaces the current plan and records. Select a backup first.")
+        if state.get("backup_error"):
+            st.error(state["backup_error"])
+        st.caption("This file includes your financial figures. Keep it somewhere private.")
     st.selectbox("Try a household", list(PRESETS), key="household_picker")
     st.button("Load sample household", on_click=load_household,
               help="Replaces this session’s budget, ledger, cash events, and chat.")
-    adults = st.number_input("Adults", min_value=0, key="adults")
-    children = st.number_input("Children", min_value=0, key="children")
-    dependents = st.number_input("Other dependents", min_value=0, key="dependents")
+    adults = st.number_input("Adults", min_value=0, max_value=100000000, key="adults")
+    children = st.number_input("Children", min_value=0, max_value=100000000, key="children")
+    dependents = st.number_input("Other dependents", min_value=0, max_value=100000000, key="dependents")
     chosen = st.date_input("Budget date", key="budget_date")
     month = chosen.strftime("%Y-%m")
     income = st.number_input("Monthly take-home pay", min_value=0, max_value=100000000, key="income")
@@ -119,8 +155,10 @@ with budget:
         st.warning(f"This purchase puts {purchase_category.lower()} over its limit.")
     elif cash_low is not None and cash_low < cents(cushion):
         st.warning(f"The month balances, but checking falls {dollars(cents(cushion) - cash_low)} below your cushion.")
+    elif cash_low is None:
+        st.info("The category and monthly plan fit. Add this date to the cash calendar to check whether checking can cover it.")
     else:
-        st.success("This fits your category limit and monthly plan.")
+        st.success("This fits your category limit, monthly plan, and cash cushion.")
     st.caption("Cash timing assumes you pay from checking on the budget date and uses the bills and paychecks in your calendar.")
 
     st.subheader("Category spending")
@@ -134,20 +172,27 @@ with budget:
     st.dataframe([{"Category": name, "Limit": dollars(limits[name]),
                    "Spent": dollars(summary["spent"][name]), "Remaining": dollars(summary["remaining"][name])}
                   for name in CATEGORIES], hide_index=True)
-    st.subheader("Spending by month")
-    history = {}
-    for row in transactions:
-        if row["category"] != "Transfer":
-            period = row["date"][:7]
-            history[period] = history.get(period, 0) + row["amount"]
-    if history:
-        st.dataframe([{"Month": period, "Flexible spending": dollars(total)}
-                      for period, total in sorted(history.items(), reverse=True)], hide_index=True)
+    st.subheader("Spending by day, week or month")
+    period = st.radio("Breakdown period", ["Daily", "Weekly", "Monthly"], index=2, horizontal=True)
+    first, last = period_bounds(chosen, period)
+    breakdown, by_day, count = spending_breakdown(transactions, first, last)
+    st.caption(f"{first:%b %d, %Y} to {last:%b %d, %Y} · Change the budget date to see another period. Transfers are excluded.")
+    total, entries = st.columns(2)
+    total.metric("Net flexible spending", dollars(sum(breakdown.values())))
+    entries.metric("Entries", count)
+    if count:
+        st.bar_chart({"Category": list(breakdown), "Net spending": [v / 100 for v in breakdown.values()]},
+                     x="Category", y="Net spending", y_label="Dollars", color="#087F71")
+        if len(by_day) > 1:
+            st.line_chart({"Date": list(by_day), "Net spending": [v / 100 for v in by_day.values()]},
+                          x="Date", y="Net spending", y_label="Dollars")
+    else:
+        st.info("Add a transaction or import your ledger to see spending for this period.")
     with st.form("entry"):
         day = st.date_input("Transaction date", value=today)
-        description = st.text_input("Description")
+        description = st.text_input("Description", max_chars=2000)
         category = st.selectbox("Category", (*CATEGORIES, "Transfer"))
-        amount = st.number_input("Amount in dollars", step=0.01, help="Use a negative amount for a refund.")
+        amount = st.number_input("Amount in dollars", min_value=-100000000.0, max_value=100000000.0, step=0.01, help="Use a negative amount for a refund.")
         if st.form_submit_button("Add transaction"):
             if description.strip() and amount:
                 transactions.append(dict(date=day.isoformat(), description=description.strip(),
@@ -170,7 +215,7 @@ with budget:
                 st.toast("Import complete. Exact matches were skipped.")
                 st.rerun()
     st.dataframe([row | {"amount": dollars(row["amount"])} for row in transactions
-                  if row["date"][:7] == month], hide_index=True)
+                  if first.isoformat() <= row["date"] <= last.isoformat()], hide_index=True)
     if transactions:
         ledger = io.StringIO()
         writer = csv.DictWriter(ledger, fieldnames=("date", "description", "amount", "category"))
@@ -190,7 +235,7 @@ with cash:
     with st.form("cash_event"):
         label = st.text_input("Bill or paycheck")
         event_date = st.date_input("Due date", value=today)
-        value = st.number_input("Cash change", value=0, help="Positive for income and negative for a bill.")
+        value = st.number_input("Cash change", value=0, min_value=-100000000, max_value=100000000, help="Positive for income and negative for a bill.")
         if st.form_submit_button("Add cash event") and label.strip() and value:
             st.session_state.events.append(dict(label=label.strip(), date=event_date.isoformat(), amount=cents(value)))
             st.rerun()
