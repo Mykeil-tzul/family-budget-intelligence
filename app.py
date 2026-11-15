@@ -1,5 +1,8 @@
 """FamilyOS budget workspace with session-scoped household inputs."""
+from base64 import b64encode
 from datetime import date, timedelta
+from functools import lru_cache
+from pathlib import Path
 import csv
 import io
 
@@ -17,10 +20,24 @@ st.html("""
 <style>
 .family-hero {
   background: linear-gradient(110deg, #133c31 4%, #175848 65%, #3f7561);
-  padding: 1.6rem 2rem; border-radius: 1.25rem; margin-bottom: .5rem;
+  padding: 1.35rem clamp(1rem, 4vw, 2rem); border-radius: 1.25rem;
 }
 .family-hero h1 { color: #fff9e5; padding: 0; margin-bottom: .3rem; }
 .family-hero p { color: #d7efe1; margin: 0; }
+[data-testid="stTabs"] [role="tab"] { padding-inline: .85rem; min-height: 3rem; }
+.family-section {
+  display: grid; grid-template-columns: 3fr 2fr; align-items: stretch;
+  overflow: hidden; border: 1px solid #d3e5d9; border-radius: 1rem;
+  background: #edf5ef; color: #18372f;
+}
+.family-section div { padding: 1rem clamp(1rem, 3vw, 1.5rem); align-self: center; }
+.family-section h2 { margin: 0 0 .3rem; padding: 0; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+.family-section p { margin: 0; }
+.family-section img { display: block; width: 100%; height: 100%; max-height: 9.5rem; object-fit: cover; }
+@media (max-width: 600px) {
+  .family-section { grid-template-columns: 1fr; }
+  .family-section img { height: 6.5rem; }
+}
 [data-testid="stMetric"] {
   padding: .85rem 1rem; border: 1px solid #d3e5d9; border-radius: 1rem;
   background: #f0f7ef;
@@ -32,6 +49,23 @@ st.html("""
   <p>See what fits your budget today and what you can set aside for tomorrow.</p>
 </header>
 """)
+ASSETS = Path(__file__).resolve().parent / "assets"
+
+
+@lru_cache(maxsize=4)
+def section_photo(name):
+    return b64encode((ASSETS / f"{name}.jpg").read_bytes()).decode()
+
+
+def section_intro(photo, title, description):
+    st.html(f"""
+    <div class="family-section">
+      <div><h2>{title}</h2><p>{description}</p></div>
+      <img src="data:image/jpeg;base64,{section_photo(photo)}" alt="">
+    </div>
+    """)
+
+
 today = date.today()
 state = st.session_state
 
@@ -113,7 +147,6 @@ with st.sidebar:
 plan = dict(income=cents(income), bills=cents(bills), savings=cents(savings), limits=limits)
 transactions = st.session_state.transactions
 summary = month_summary(plan, transactions, month)
-st.write(f"**{state.active_household}** · {chosen:%B %Y} · {adults + children + dependents} household members")
 
 
 def check_purchase(category, amount):
@@ -124,20 +157,24 @@ def check_purchase(category, amount):
         events=state.events, start=start.isoformat(), end=end.isoformat(), day=chosen.isoformat(),
     )
 
-for card, (label, value) in zip(st.columns(4), [
-    ("Take-home pay", plan["income"]), ("Logged flexible spending", summary["actual"]),
-    ("Forecast spending + savings", summary["forecast"]), ("Projected room", summary["surplus"]),
-]):
-    card.metric(label, dollars(value))
-if summary["surplus"] < 0:
-    st.warning("The current plan allocates more than this month’s take-home pay.")
-else:
-    st.caption("Projected room is what remains after bills, savings, and the larger of planned or logged spending in each category.")
-
 budget, cash, goals, assistant = st.tabs(
     ["💳 Budget & spending", "📅 Cash calendar", "🌱 Goals & accounts", "💬 Planner chat"]
 )
 with budget:
+    section_intro("budget", "Your budget at a glance",
+                  "Check what’s left this month, try a purchase, or log what you spent.")
+    members = adults + children + dependents
+    st.caption(f"{state.active_household} · {chosen:%B %Y} · {members} household member{'s' if members != 1 else ''}")
+    for card, (label, value) in zip(st.columns(4), [
+        ("Take-home pay", plan["income"]), ("Flexible spending so far", summary["actual"]),
+        ("Planned outflow", summary["forecast"]), ("Left in the plan", summary["surplus"]),
+    ]):
+        card.metric(label, dollars(value))
+    if summary["surplus"] < 0:
+        st.warning("The current plan allocates more than this month’s take-home pay.")
+    else:
+        st.caption("Left in the plan accounts for bills, savings, and the larger of planned or actual spending in each category.")
+
     st.subheader("☕ Can we afford it?")
     purchase_col, category_col = st.columns(2)
     purchase = purchase_col.number_input("Proposed purchase ($)", min_value=0.0, max_value=1000000.0,
@@ -227,6 +264,8 @@ with budget:
         st.rerun()
 
 with cash:
+    section_intro("calendar", "See what’s due before payday",
+                  "Add bills and paychecks to see your lowest projected checking balance.")
     st.subheader("Cash before payday")
     st.caption("Enter your current checking balance and future cash events. The monthly plan and the dated calendar are separate views.")
     opening = st.number_input("Starting checking balance", min_value=-100000000, max_value=100000000, key="opening")
@@ -258,6 +297,8 @@ with cash:
         st.rerun()
 
 with goals:
+    section_intro("goals", "Plan for what’s next",
+                  "Compare next month’s budget, set a savings target, or explore investment scenarios.")
     st.subheader("Compare next month's plan")
     a, b, c = st.columns(3)
     income_change = a.number_input("Change in take-home pay", value=0)
@@ -306,7 +347,8 @@ with goals:
     st.caption("Illustrative assumptions. This model compounds monthly and excludes taxes, fees, and account eligibility rules.")
 
 with assistant:
-    st.subheader("Ask about your budget")
+    section_intro("chat", "Ask about your budget",
+                  "Check a purchase, draft an expense, or try a what-if scenario.")
     st.caption("Local planner tools · Try “Can I spend $18 on coffee?”, “Log $18 for coffee”, or “What if childcare goes up $200?”")
     for role, message in st.session_state.messages:
         st.chat_message(role).write(message)

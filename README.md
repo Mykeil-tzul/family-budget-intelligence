@@ -50,3 +50,7 @@ Run FamilyOS on your computer for personal figures. Select **Start my own plan**
 For example, log coffee and groceries after payday, then use the weekly view to see where the money went. Use the cash calendar to see whether a bill falls before your next paycheck. In **Goals & accounts**, compare savings contributions or changes to income and bills.
 
 Select **Save workspace JSON** to keep your household setup, category limits, transactions and cash calendar. Select the file in **Save or restore a workspace** to resume later. Investment what-if inputs and chat are session-only. A backup is a plain file containing your figures, so keep it somewhere private. The public app still processes inputs on its hosted server. Use fictional figures there.
+
+The four tools open from tabs directly below the FamilyOS header. The budget totals live inside **Budget & spending**, with a short introduction at the top of each tool.
+
+Photos from Unsplash: [Family cooking](https://unsplash.com/photos/family-cooking-together-in-a-bright-kitchen-m9cBmbOQCmQ), [desk calendar](https://unsplash.com/photos/a-small-desk-calendar-sits-beside-a-stack-of-books-211NmLyOzYU), [savings jar](https://unsplash.com/photos/a-glass-jar-filled-with-coins-and-a-plant-joqWSI9u_XM), and [notebook and coffee](https://unsplash.com/photos/a-person-writing-in-a-notebook-with-coffee-QK4Ov_0APVU).
