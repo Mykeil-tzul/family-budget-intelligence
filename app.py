@@ -113,6 +113,11 @@ if "active_household" not in state:
     state["household_picker"] = next(iter(PRESETS))
     load_household()
 
+# Preserve household values even when a form reruns before later tab widgets render.
+# Streamlit otherwise cleans up widget-owned keys that were not reached this run.
+for persistent_key in (*AMOUNTS, *COUNTS, "budget_date", "calendar_start", "calendar_horizon"):
+    state[persistent_key] = state[persistent_key]
+
 with st.sidebar:
     st.header("Household plan")
     st.info("Use a sample online. For personal financial records, run FamilyOS on your own computer.")

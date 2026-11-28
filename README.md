@@ -58,3 +58,9 @@ Photos from Unsplash: [Family cooking](https://unsplash.com/photos/family-cookin
 ## Real-world validation
 
 Invite consenting adults to use fictional figures. Ask them to build a plan, check a coffee purchase, find a pre-payday cash shortage, save a backup, and restore it. Record task completion, time, misunderstandings and suggestions without collecting actual finances. Prioritize fixes by observed difficulty. No household interviews or usability results are claimed yet. See [the validation checklist](VALIDATION.md) for the next case study.
+
+## Tested household workflows
+
+Automated Streamlit checks use fictional figures to start a blank plan, record a refund, switch daily/weekly/monthly views, clear the ledger, draft an expense, confirm it once, and rebuild a fresh session from a validated backup. They found and fixed a page-refresh bug that could remove cash-calendar settings when a transaction form reran before later tabs rendered.
+
+Run `python -m unittest discover -s tests -v`. These checks verify software flows and calculations. Human usability testing remains pending.
