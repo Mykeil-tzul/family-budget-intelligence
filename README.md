@@ -54,3 +54,7 @@ Select **Save workspace JSON** to keep your household setup, category limits, tr
 The four tools open from tabs directly below the FamilyOS header. The budget totals live inside **Budget & spending**, with a short introduction at the top of each tool.
 
 Photos from Unsplash: [Family cooking](https://unsplash.com/photos/family-cooking-together-in-a-bright-kitchen-m9cBmbOQCmQ), [desk calendar](https://unsplash.com/photos/a-small-desk-calendar-sits-beside-a-stack-of-books-211NmLyOzYU), [savings jar](https://unsplash.com/photos/a-glass-jar-filled-with-coins-and-a-plant-joqWSI9u_XM), and [notebook and coffee](https://unsplash.com/photos/a-person-writing-in-a-notebook-with-coffee-QK4Ov_0APVU).
+
+## Real-world validation
+
+Invite consenting adults to use fictional figures. Ask them to build a plan, check a coffee purchase, find a pre-payday cash shortage, save a backup, and restore it. Record task completion, time, misunderstandings and suggestions without collecting actual finances. Prioritize fixes by observed difficulty. No household interviews or usability results are claimed yet. See [the validation checklist](VALIDATION.md) for the next case study.
